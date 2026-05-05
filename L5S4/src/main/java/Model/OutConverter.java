@@ -2,7 +2,11 @@ package Model;
 
 import java.util.Stack;
 
+import java.util.Set;
+
 public class OutConverter {
+
+    private static final Set<String> VALID_OPERATORS = Set.of("+", "-", "*", "/", "^", "u+", "u-");
 
     /**
      * Вычисляет значение выражения, записанного в ПОЛИЗ.
@@ -22,18 +26,25 @@ public class OutConverter {
                 stack.push(num);
                 continue;
             } catch (NumberFormatException ignored) {
-                // не число – значит оператор
+                // не число – проверяем, оператор ли это
+            }
+
+            // Проверка: является ли токен допустимым оператором
+            if (!VALID_OPERATORS.contains(token)) {
+                throw new RuntimeException("Неизвестный оператор: " + token);
             }
 
             // Обработка унарных операторов
             if (token.equals("u+") || token.equals("u-")) {
-                if (stack.isEmpty()) throw new RuntimeException("Недостаточно операндов для унарного оператора " + token);
+                if (stack.isEmpty())
+                    throw new RuntimeException("Недостаточно операндов для унарного оператора " + token);
                 double a = stack.pop();
                 double res = Operators.apply(token, a);
                 stack.push(res);
             } else {
                 // Бинарный оператор
-                if (stack.size() < 2) throw new RuntimeException("Недостаточно операндов для оператора " + token);
+                if (stack.size() < 2)
+                    throw new RuntimeException("Недостаточно операндов для оператора " + token);
                 double b = stack.pop();
                 double a = stack.pop();
                 double res = Operators.apply(token, a, b);
@@ -49,8 +60,7 @@ public class OutConverter {
 
     // Для удобства тестирования можно добавить main, но не обязательно
     public static void main(String[] args) {
-        // Пример: инфиксное выражение -> ПОЛИЗ -> вычисление
-        InConverter conv = new InConverter("3 + 4 * 2 / ( 1 - 5 ) ^ 2");
+        InConverter conv = new InConverter("1*(5+1)");
         System.out.println("ПОЛИЗ: " + conv.getOutStr());
         double result = OutConverter.evaluate(conv.getOutStr());
         System.out.println("Результат: " + result);

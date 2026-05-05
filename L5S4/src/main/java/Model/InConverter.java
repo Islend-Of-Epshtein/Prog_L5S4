@@ -21,10 +21,8 @@ public class InConverter {
     }
 
     private void Convert() {
-        // Убираем все пробельные символы
         String expr = inStr.replaceAll("\\s+", "");
 
-        // Проверяем на неизвестные символы
         String available = "1234567890+-*/()^";
         for (int i = 0; i < expr.length(); i++) {
             if (available.indexOf(expr.charAt(i)) == -1) {
@@ -32,70 +30,100 @@ public class InConverter {
             }
         }
 
+        // Проверка на пустые скобки
+        if (expr.contains("()")) {
+            throw new RuntimeException("Выражение содержит пустые скобки");
+        }
+
         stack = new Stack<>();
         StringBuilder out = new StringBuilder();
+        boolean lastWasOperand = false; // флаг: последний токен был числом или ')'
+
         int i = 0;
         while (i < expr.length()) {
             char ch = expr.charAt(i);
 
-            // Если цифра – собираем число полностью
             if (Character.isDigit(ch)) {
+                // Проверка: два числа подряд без оператора
+                if (lastWasOperand) {
+                    throw new RuntimeException("Пропущен оператор между операндами");
+                }
                 StringBuilder num = new StringBuilder();
                 while (i < expr.length() && Character.isDigit(expr.charAt(i))) {
                     num.append(expr.charAt(i));
                     i++;
                 }
                 out.append(num).append(" ");
-                continue; // i уже указывает на следующий символ после числа
+                lastWasOperand = true;
+                continue;
             }
 
-            // Обработка скобок и операторов
             if (ch == '(') {
+                // Проверка: перед '(' должно быть пусто или оператор, но не число
+                if (lastWasOperand) {
+                    throw new RuntimeException("Пропущен оператор между операндами");
+                }
                 stack.push(new Operators("("));
+                lastWasOperand = false;
                 i++;
             } else if (ch == ')') {
+                // Проверка: перед ')' должно быть число или ')'
+                if (!lastWasOperand) {
+                    throw new RuntimeException("Пропущен операнд перед скобкой");
+                }
                 while (!stack.isEmpty() && !stack.peek().getValue().equals("(")) {
                     out.append(stack.pop().getValue()).append(" ");
                 }
                 if (stack.isEmpty()) {
                     throw new RuntimeException("Несогласованные скобки: лишняя закрывающая скобка");
                 }
-                stack.pop(); // удаляем '('
+                stack.pop();
+                // lastWasOperand остаётся true, так как ')' ведёт себя как операнд
                 i++;
             } else { // оператор
                 String op;
-                // Определяем, унарный ли + или -
-                if ((ch == '+' || ch == '-') &&
-                        (i == 0 || expr.charAt(i-1) == '(' || Operators.isOperatorChar(expr.charAt(i-1)))) {
+                boolean isUnary = (ch == '+' || ch == '-')
+                        && (i == 0 || expr.charAt(i - 1) == '('
+                        || (Operators.isOperatorChar(expr.charAt(i - 1))
+                        && expr.charAt(i - 1) != ')'));
+
+                if (isUnary) {
                     op = "u" + ch;
-                } else if (ch == '^') {
-                    op = "^";
                 } else {
                     op = String.valueOf(ch);
                 }
 
+                // Проверка: два бинарных оператора подряд
+                if (!isUnary && !lastWasOperand && i != 0 && expr.charAt(i - 1) != ')') {
+                    throw new RuntimeException("Пропущен операнд для оператора " + op);
+                }
+
                 Operators currOp = new Operators(op);
 
-                // Обработка стека с учётом ассоциативности
                 if (op.equals("^") || op.equals("u+") || op.equals("u-")) {
-                    // Правоассоциативные: выталкиваем только операторы с БОЛЬШИМ приоритетом
-                    while (!stack.isEmpty() && !stack.peek().getValue().equals("(") &&
-                            stack.peek().getPriority() > currOp.getPriority()) {
+                    while (!stack.isEmpty() && !stack.peek().getValue().equals("(")
+                            && stack.peek().getPriority() > currOp.getPriority()) {
                         out.append(stack.pop().getValue()).append(" ");
                     }
                 } else {
-                    // Левоассоциативные: выталкиваем операторы с БОЛЬШИМ ИЛИ РАВНЫМ приоритетом
-                    while (!stack.isEmpty() && !stack.peek().getValue().equals("(") &&
-                            stack.peek().getPriority() >= currOp.getPriority()) {
+                    while (!stack.isEmpty() && !stack.peek().getValue().equals("(")
+                            && stack.peek().getPriority() >= currOp.getPriority()) {
                         out.append(stack.pop().getValue()).append(" ");
                     }
                 }
                 stack.push(currOp);
+                if (!isUnary) {
+                    lastWasOperand = false;
+                }
                 i++;
             }
         }
 
-        // Выталкиваем оставшиеся операторы из стека
+        // Проверка: выражение не может заканчиваться бинарным оператором
+        if (!lastWasOperand && !expr.endsWith(")")) {
+            throw new RuntimeException("Пропущен операнд в конце выражения");
+        }
+
         while (!stack.isEmpty()) {
             Operators op = stack.pop();
             if (op.getValue().equals("(") || op.getValue().equals(")")) {
@@ -104,7 +132,6 @@ public class InConverter {
             out.append(op.getValue()).append(" ");
         }
 
-        // Убираем последний пробел, если есть
         OutStr = out.toString().trim();
     }
 }
